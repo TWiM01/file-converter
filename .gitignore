@@ -2,3 +2,4 @@ node_modules/
 dist/
 public/engine/
 test/out/
+.wrangler/
