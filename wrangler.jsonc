@@ -1,0 +1,9 @@
+// Cloudflare Workers deploy settings: serve the built site (dist/) as static
+// files. public/_headers (copied into dist/) adds the isolation headers.
+{
+  "name": "file-converter",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}

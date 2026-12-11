@@ -25,6 +25,6 @@ The engine needs `SharedArrayBuffer`, which requires cross-origin isolation head
 
 The packaging script also raises the engine's pre-started thread pool from 4 to 16. Without that, image-heavy PowerPoint files freeze while loading.
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare Workers or Pages)
 
-Build command `npm run build`, output directory `dist`.
+Workers: build command `npm run build`, deploy command `npx wrangler deploy` (uses `wrangler.jsonc`). Pages: build command `npm run build`, output directory `dist`.
