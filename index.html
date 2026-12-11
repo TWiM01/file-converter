@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private File Converter: Word, Excel, PowerPoint and PDF in your browser</title>
+    <meta name="description" content="Convert Word, Excel, PowerPoint and PDF files for free, right in your browser. Your files never leave your device." />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>File Converter</h1>
+      <p class="tagline">Convert Word, Excel, PowerPoint and PDF files. Everything happens on your device, so your files are never uploaded.</p>
+    </header>
+
+    <main>
+      <label id="drop" class="drop" tabindex="0">
+        <input id="picker" type="file" multiple hidden />
+        <strong>Drop files here</strong>
+        <span>or click to choose. Word, Excel, PowerPoint, OpenDocument, PDF, JPG and PNG.</span>
+      </label>
+
+      <div id="engine" class="engine" hidden>
+        <div class="engine-text"></div>
+        <progress max="1" value="0"></progress>
+      </div>
+
+      <section id="queue-section" hidden>
+        <div class="toolbar">
+          <label>Convert all to
+            <select id="all-target"><option value="">Choose…</option></select>
+          </label>
+          <button id="convert" class="primary">Convert</button>
+          <button id="combine" title="Join all PDFs and images into one PDF, in list order">Combine into one PDF</button>
+          <button id="download-all" disabled>Download all (.zip)</button>
+          <button id="clear" class="ghost">Clear</button>
+        </div>
+        <ul id="queue"></ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>Office conversions use LibreOffice running inside your browser. The first one downloads the converter engine (about 80 MB) once; after that it is cached.</p>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
