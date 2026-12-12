@@ -10,23 +10,47 @@ export function engineReady() {
   return !!converter;
 }
 
-export async function startEngine() {
+// Starts the engine (downloading it the first time). Rejects instead of
+// hanging if the download fails or makes no progress for too long.
+export async function startEngine({ stallMs = 60_000 } = {}) {
   if (converter) return converter;
   if (!starting) {
-    starting = (async () => {
-      const c = new WorkerBrowserConverter({
-        sofficeJs: base + 'soffice.js',
-        sofficeWasm: base + 'soffice.wasm',
-        sofficeData: base + 'soffice.data',
-        sofficeWorkerJs: base + 'soffice.worker.js',
-        browserWorkerJs: base + 'browser.worker.js',
-      });
-      await c.initialize();
-      converter = c;
-      return c;
-    })().finally(() => {
-      starting = null;
+    const c = new WorkerBrowserConverter({
+      sofficeJs: base + 'soffice.js',
+      sofficeWasm: base + 'soffice.wasm',
+      sofficeData: base + 'soffice.data',
+      sofficeWorkerJs: base + 'soffice.worker.js',
+      browserWorkerJs: base + 'browser.worker.js',
     });
+    let lastActivity = Date.now();
+    let fail;
+    const failed = new Promise((_, reject) => (fail = reject));
+    const onMessage = (e) => {
+      if (e.data?.type === 'engine-progress') lastActivity = Date.now();
+      if (e.data?.type === 'engine-error') fail(new Error('The converter engine could not be downloaded. Check your connection and try again.'));
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastActivity > stallMs) fail(new Error('The converter engine stopped downloading. Check your connection and try again.'));
+    }, 2000);
+    starting = Promise.race([c.initialize().then(() => c), failed])
+      .then((ready) => {
+        converter = ready;
+        return ready;
+      })
+      .catch(async (e) => {
+        try {
+          await c.destroy();
+        } catch {
+          /* ignore */
+        }
+        throw e;
+      })
+      .finally(() => {
+        clearInterval(watchdog);
+        navigator.serviceWorker?.removeEventListener('message', onMessage);
+        starting = null;
+      });
   }
   return starting;
 }

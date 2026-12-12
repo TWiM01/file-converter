@@ -44,9 +44,8 @@ const swReady = (async () => {
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const m = e.data;
   if (m?.type === 'engine-progress') {
-    showEngine(`Downloading the converter engine (one time only): ${mb(m.loaded)} of ${mb(m.total)}`, m.loaded / m.total);
-  } else if (m?.type === 'engine-error') {
-    showEngine('Engine download failed. Check your connection and try again.', 0);
+    const pct = Math.floor((100 * m.loaded) / m.total);
+    if (engineEl.dataset.state !== 'ready') showEngine(`Downloading the converter engine, one time only: ${pct}% (${mb(m.loaded)} of ${mb(m.total)})`, m.loaded / m.total);
   }
 });
 
@@ -54,28 +53,48 @@ function mb(n) {
   return (n / 1e6).toFixed(0) + ' MB';
 }
 
-function showEngine(text, fraction) {
+function showEngine(text, fraction, { error = false } = {}) {
   engineEl.hidden = false;
+  engineEl.classList.toggle('error', error);
   engineEl.querySelector('.engine-text').textContent = text;
   const bar = engineEl.querySelector('progress');
+  bar.hidden = error;
   if (fraction == null) bar.removeAttribute('value');
   else bar.value = fraction;
+  engineEl.querySelector('.retry').hidden = !error;
 }
 
-async function ensureEngine() {
-  const { startEngine, engineReady } = await loadEngine();
-  if (engineReady()) return;
-  const ok = await swReady;
-  if (!ok || !crossOriginIsolated) {
-    throw new Error('Your browser blocked a feature the Office converter needs. Try the latest Chrome, Edge or Firefox, and avoid private browsing.');
+let enginePromise = null;
+
+// Starts loading the Office engine. Called as soon as an Office file is added,
+// so the download overlaps with the user choosing formats.
+function ensureEngine() {
+  if (!enginePromise) {
+    enginePromise = (async () => {
+      const ok = await swReady;
+      if (!ok || !crossOriginIsolated) {
+        throw new Error('Your browser blocked a feature the Office converter needs. Try the latest Chrome, Edge or Firefox, and avoid private browsing.');
+      }
+      const { startEngine, engineReady } = await loadEngine();
+      if (engineReady()) return;
+      engineEl.dataset.state = 'loading';
+      showEngine('Getting the converter engine ready…', null);
+      await startEngine();
+      engineEl.dataset.state = 'ready';
+      engineEl.hidden = true;
+    })().catch((e) => {
+      enginePromise = null;
+      engineEl.dataset.state = 'error';
+      showEngine(e.message || String(e), 0, { error: true });
+      throw e;
+    });
   }
-  showEngine('Starting the converter engine…', null);
-  try {
-    await startEngine();
-  } finally {
-    engineEl.hidden = true;
-  }
+  return enginePromise;
 }
+
+engineEl.querySelector('.retry').addEventListener('click', () => {
+  ensureEngine().catch(() => {});
+});
 
 // ---------- adding files ----------
 
@@ -107,6 +126,7 @@ function addFiles(fileList) {
     items.push(item);
   }
   refresh();
+  if (items.some((i) => ['document', 'spreadsheet', 'presentation'].includes(kindOf(i.file.name)))) ensureEngine().catch(() => {});
 }
 
 function renderItem(item) {

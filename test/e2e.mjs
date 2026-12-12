@@ -8,7 +8,8 @@ import path from 'node:path';
 
 const files = process.argv.slice(2);
 if (!files.length) { console.error('usage: node test/e2e.mjs file [file...]  (optionally file=target)'); process.exit(2); }
-const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { stdio: 'ignore' });
+const BASE = process.env.BASE_URL || 'http://localhost:4173/';
+const server = process.env.BASE_URL ? { kill() {} } : spawn('node_modules/.bin/vite', ['preview', '--port', '4173', '--strictPort'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 const outDir = path.resolve('test/out'); fs.mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -16,7 +17,8 @@ let failed = 0;
 try {
   const page = await (await browser.newContext({ acceptDownloads: true })).newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
-  await page.goto('http://localhost:4173/');
+  if (process.env.DEBUG) { const t0 = Date.now(); page.on('console', (m) => { const t = m.text(); if (/lok_document(Load|SaveAs)|Set SAL_LOG|Unipoll mode enabled/.test(t)) console.log(((Date.now() - t0) / 1000).toFixed(1), t.slice(0, 90)); }); page.context().on('requestfinished', (r) => { if (/soffice\.(wasm|data)$/.test(r.url())) console.log(((Date.now() - t0) / 1000).toFixed(1), 'FIN', r.url()); }); }
+  await page.goto(BASE);
   await page.waitForFunction(() => crossOriginIsolated && navigator.serviceWorker.controller, null, { timeout: 30000 });
   console.log('isolated + service worker active');
   const specs = files.map((f) => { const [file, target] = f.split('='); return { file, target }; });

@@ -54,3 +54,5 @@ footer { padding-top: 32px; padding-bottom: 40px; color: var(--muted); font-size
   .item .status { text-align: left; }
   .item .target { width: 100%; }
 }
+.engine.error { border-color: var(--bad); color: var(--bad); }
+.engine .retry { margin-top: 8px; }

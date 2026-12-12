@@ -61,35 +61,76 @@ async function serveEngineFile(name) {
   const totalGz = ENGINE_FILES.reduce((s, f) => s + manifest.files[f].gzSize, 0);
   let loaded = 0;
 
+  // Start every chunk download at once (parallel is much faster on slow or
+  // high-latency connections), then hand them to the unzipper in order.
+  const downloads = info.chunks.map((chunk, i) => downloadChunk(chunk, info.chunkSizes?.[i], (n) => {
+    loaded += n;
+    progress[name] = loaded;
+    reportProgress(totalGz);
+  }));
+  downloads.forEach((d) => d.catch(() => {})); // errors are handled below, in order
+
   const joined = new ReadableStream({
     async start(controller) {
       try {
-        for (const chunk of info.chunks) {
-          const res = await fetch(new URL('engine/' + chunk, self.registration.scope));
-          if (!res.ok) throw new Error(`chunk ${chunk}: HTTP ${res.status}`);
-          const reader = res.body.getReader();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            controller.enqueue(value);
-            loaded += value.length;
-            progress[name] = loaded;
-            reportProgress(totalGz);
-          }
-        }
+        for (const d of downloads) controller.enqueue(await d);
         controller.close();
       } catch (e) {
-        broadcast({ type: 'engine-error', message: String(e) });
+        broadcast({ type: 'engine-error', message: String(e?.message || e) });
         controller.error(e);
       }
     },
   });
 
-  const body = joined.pipeThrough(new DecompressionStream('gzip'));
+  const unzipped = joined.pipeThrough(new DecompressionStream('gzip')).getReader();
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await unzipped.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (e) {
+        broadcast({ type: 'engine-error', message: 'unzip failed: ' + (e?.message || e) });
+        controller.error(e);
+      }
+    },
+  });
   const [forPage, forCache] = body.tee();
   const headers = { 'Content-Type': TYPES[name], 'Content-Length': String(info.size), ...isolationHeaders };
   cache.put(key, new Response(forCache, { headers })).catch(() => {});
   return new Response(forPage, { headers });
+}
+
+// Download one chunk fully, retrying network failures a few times.
+async function downloadChunk(chunk, expectedSize, onBytes) {
+  const url = new URL('engine/' + chunk, self.registration.scope);
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    let got = 0;
+    try {
+      const res = await fetch(url, { cache: attempt > 1 ? 'reload' : 'default' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const parts = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        onBytes(value.length);
+      }
+      if (expectedSize && got !== expectedSize) throw new Error(`got ${got} bytes, expected ${expectedSize}`);
+      const out = new Uint8Array(got);
+      let o = 0;
+      for (const p of parts) { out.set(p, o); o += p.length; }
+      return out;
+    } catch (e) {
+      lastError = e;
+      onBytes(-got); // take back partial progress before retrying
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+    }
+  }
+  throw new Error(`Could not download ${chunk}: ${lastError?.message || lastError}`);
 }
 
 const progress = {};
