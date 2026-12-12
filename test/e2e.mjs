@@ -27,7 +27,7 @@ try {
   for (let i = 0; i < specs.length; i++) if (specs[i].target) await rows.nth(i).locator('select.target').selectOption(specs[i].target);
   const t0 = Date.now();
   await page.click('#convert');
-  await page.waitForFunction(() => window.__fc.items().every((i) => !['queued', 'working'].includes(i.status)), null, { timeout: 15 * 60 * 1000 });
+  await page.waitForFunction(() => window.__fc.items().every((i) => !['queued', 'working'].includes(i.status)), null, { timeout: 15 * 60 * 1000, polling: 500 });
   console.log(`all finished in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (let i = 0; i < specs.length; i++) {
     const row = rows.nth(i);
